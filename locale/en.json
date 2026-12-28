@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Windows Autostart",
+    "description": "Start DeepSeek Harness Desktop automatically when you sign in to Windows. Turn it on or off in Settings → General; the switch writes only this plugin's own per-user startup entry and takes effect at the next sign-in."
+  }
+}

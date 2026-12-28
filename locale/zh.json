@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Windows 开机自启动",
+    "description": "登录 Windows 后自动启动 DeepSeek Harness Desktop。在「设置 → 通用」中打开或关闭开关即可；它只写入本插件自己的当前用户启动项，下次登录 Windows 时生效。"
+  }
+}

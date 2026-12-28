@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-win-autostart
+      name: '@fahaoxi/dsh-win-autostart'

@@ -1,0 +1,64 @@
+{
+  "name": "@fahaoxi/dsh-win-autostart",
+  "version": "1.0.0",
+  "description": "DSH 0.4 plugin: start DeepSeek Harness Desktop automatically when you sign in to Windows.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "autostart",
+    "windows",
+    "startup"
+  ],
+  "homepage": "https://github.com/Fahaoxi/dsh-win-autostart#readme",
+  "bugs": {
+    "url": "https://github.com/Fahaoxi/dsh-win-autostart/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Fahaoxi/dsh-win-autostart.git"
+  },
+  "author": "Fahaoxi",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "docs/settings.png"
+  ],
+  "engines": {
+    "node": ">=24.22.3",
+    "dsh": "^0.4.0-rc.1"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.21.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "scripts": {
+    "check": "node --check index.js && node --check client.js && node --check lib/autostart.js",
+    "test": "node test/autostart.test.mjs",
+    "prepack": "npm run check && npm test"
+  }
+}
