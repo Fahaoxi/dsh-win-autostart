@@ -53,7 +53,7 @@ dsh plugin --profile <profile> add .
 也可以先 `pnpm pack`（或 `npm pack`），再安装生成的 `.tgz`：
 
 ```powershell
-dsh plugin --profile <profile> add ./fahaoxi-dsh-win-autostart-1.0.0.tgz
+dsh plugin --profile <profile> add ./fahaoxi-dsh-win-autostart-1.0.1.tgz
 ```
 
 ## 使用
@@ -66,6 +66,7 @@ dsh plugin --profile <profile> add ./fahaoxi-dsh-win-autostart-1.0.0.tgz
 
 ```bat
 reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "DSH Desktop Autostart (dsh-win-autostart)"
+reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" /v "DSH Desktop Autostart (dsh-win-autostart)"
 ```
 
 开启后的值形如：
@@ -74,12 +75,15 @@ reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "DSH Desktop A
 DSH Desktop Autostart (dsh-win-autostart)    REG_SZ    "D:\DeepSeek Harness\DeepSeek Harness.exe"
 ```
 
+第二条命令应显示 `REG_BINARY`，数据为 `02 00 00 00 00 00 00 00 00 00 00 00`。这是 Windows 任务管理器“启动应用”使用的启用标记；缺失、格式异常或被改成 `03 ...` 时，插件会在设置保存或下次启动时修复为启用。**不要用第三方优化工具禁用这一项**，否则 Windows 会在下次登录时跳过 DSH；重新打开 DSH 并保持插件开关开启即可修复。
+
 ## 关闭与卸载
 
-在设置页关闭开关即可移除启动项。**卸载插件前请先关闭开关**：如果直接卸载仍处于开启状态的插件，DSH 下次启动时不会再加载它，已写入的启动项需要手动清理：
+在设置页关闭开关即可移除启动项和插件自己的 Windows 启用标记。**卸载插件前请先关闭开关**：如果直接卸载仍处于开启状态的插件，DSH 下次启动时不会再加载它，已写入的启动项需要手动清理：
 
 ```bat
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "DSH Desktop Autostart (dsh-win-autostart)" /f
+reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" /v "DSH Desktop Autostart (dsh-win-autostart)" /f
 ```
 
 卸载插件（先关闭开关）：
@@ -93,6 +97,7 @@ dsh plugin --profile <profile> remove @fahaoxi/dsh-win-autostart
 ## 工作原理与边界
 
 - **只用一个启动项**：启动项位于 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，值名为 `DSH Desktop Autostart (dsh-win-autostart)`，类型 `REG_SZ`，内容是用双引号包裹的 DSH Desktop 可执行文件绝对路径，不带额外参数。
+- **显式登记为启用**：Windows 10/11 的任务管理器把每个启动项的开关状态保存在同名的 `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run` 二进制值里。插件开启时把自己的值写为 `02` + 11 个零字节（启用），并修复缺失、被禁用或非标准的内容；关闭时只删除自己的这个值，不碰其他启动项及其开关状态。
 - **不修改 DSH 本体**：Host 插件使用 `@deepseek-ai/schemastery` 声明 `enabled` 持久化开关，通过 DSH 的配置与生命周期接口生效；浏览器端只调用 DSH 的 `configForms`，不直接访问 Windows 注册表。
 - **可执行文件定位**：依次尝试 `DSH_WIN_AUTOSTART_EXE`、`PORTABLE_EXECUTABLE_FILE`、当前桌面进程路径，以及随包 Node / Electron 资源目录附近的 `DeepSeek Harness.exe`。无法唯一确定路径时不会写入猜测值，开关会恢复为关闭。
 - **独立 CLI**：若 Host 运行在单独的 `node.exe` 下且找不到桌面安装目录，请设置 `DSH_WIN_AUTOSTART_EXE` 指向 `DeepSeek Harness.exe`，或直接在 DSH Desktop 中启用。
@@ -101,7 +106,7 @@ dsh plugin --profile <profile> remove @fahaoxi/dsh-win-autostart
 
 ## 隐私
 
-插件不联网、不收集遥测、不申请管理员权限，只读写自己的 DSH 配置和上面这一个 HKCU 启动项。
+插件不联网、不收集遥测、不申请管理员权限，只读写自己的 DSH 配置和上面这一个 HKCU 启动项及其同名启用标记。
 
 ## 开发与验证
 

@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
+  ENABLED_APPROVAL_DATA,
   EXE_OVERRIDE,
   VALUE_NAME,
   buildRunCommand,
@@ -99,8 +100,8 @@ test('resolveDesktopExecutable does not guess for a standalone Node CLI', t => {
   assert.equal(found.source, null)
 })
 
-function memoryRegistry(initial = null) {
-  const state = { value: initial, writes: 0, deletes: 0 }
+function memoryRegistry(initial = null, initialApproval = initial === null ? null : ENABLED_APPROVAL_DATA) {
+  const state = { value: initial, approval: initialApproval, writes: 0, deletes: 0, approvalWrites: 0, approvalDeletes: 0 }
   return Object.assign(state, {
     read() {
       return { exists: state.value !== null, value: state.value }
@@ -113,6 +114,19 @@ function memoryRegistry(initial = null) {
       state.deletes++
       if (state.value === null) return false
       state.value = null
+      return true
+    },
+    readApproval() {
+      return { exists: state.approval !== null, data: state.approval }
+    },
+    writeApproval() {
+      state.approval = ENABLED_APPROVAL_DATA
+      state.approvalWrites++
+    },
+    removeApproval() {
+      state.approvalDeletes++
+      if (state.approval === null) return false
+      state.approval = null
       return true
     },
   })
@@ -128,6 +142,8 @@ test('reconcileAutostart does nothing when off and absent', () => {
   assert.deepEqual(result, { changed: false, action: 'absent' })
   assert.equal(registry.writes, 0)
   assert.equal(registry.value, null)
+  assert.equal(registry.approvalDeletes, 1)
+  assert.equal(registry.approval, null)
 })
 
 test('reconcileAutostart adds the quoted desktop path when turned on', () => {
@@ -136,6 +152,8 @@ test('reconcileAutostart adds the quoted desktop path when turned on', () => {
   assert.deepEqual(result, { changed: true, action: 'added', executable: TARGET, command: COMMAND })
   assert.equal(registry.value, COMMAND)
   assert.equal(registry.writes, 1)
+  assert.equal(registry.approvalWrites, 1)
+  assert.equal(registry.approval, ENABLED_APPROVAL_DATA)
 })
 
 test('reconcileAutostart leaves an identical entry untouched', () => {
@@ -144,6 +162,7 @@ test('reconcileAutostart leaves an identical entry untouched', () => {
   assert.equal(result.action, 'unchanged')
   assert.equal(result.changed, false)
   assert.equal(registry.writes, 0)
+  assert.equal(registry.approvalWrites, 0)
 })
 
 test('reconcileAutostart repairs a stale or differently quoted entry', () => {
@@ -161,6 +180,28 @@ test('reconcileAutostart removes only its own entry when turned off', () => {
   assert.deepEqual(result, { changed: true, action: 'removed' })
   assert.equal(registry.value, null)
   assert.equal(registry.deletes, 1)
+  assert.equal(registry.approval, null)
+  assert.equal(registry.approvalDeletes, 1)
+})
+
+test('reconcileAutostart restores Explorer approval even when the Run value is already correct', () => {
+  for (const disabled of [null, '030000000000000000000000']) {
+    const registry = memoryRegistry(COMMAND, disabled)
+    const result = reconcileAutostart({ enabled: true, registry, resolveTarget })
+    assert.deepEqual(result, { changed: true, action: 'approved', executable: TARGET, command: COMMAND })
+    assert.equal(registry.writes, 0)
+    assert.equal(registry.approvalWrites, 1)
+    assert.equal(registry.approval, ENABLED_APPROVAL_DATA)
+  }
+})
+
+test('reconcileAutostart cleans a stale approval when switched off with no Run value', () => {
+  const registry = memoryRegistry(null, ENABLED_APPROVAL_DATA)
+  const result = reconcileAutostart({ enabled: false, registry, resolveTarget })
+  assert.deepEqual(result, { changed: true, action: 'cleaned' })
+  assert.equal(registry.deletes, 1)
+  assert.equal(registry.approvalDeletes, 1)
+  assert.equal(registry.approval, null)
 })
 
 test('reconcileAutostart reports a missing target without touching the registry', () => {
@@ -175,6 +216,7 @@ test('reconcileAutostart reports a missing target without touching the registry'
   )
   assert.equal(registry.writes, 0)
   assert.equal(registry.value, null)
+  assert.equal(registry.approvalWrites, 0)
 })
 
 test('reg.exe adapter round-trips only its own value in a temporary HKCU subkey', {
@@ -182,6 +224,7 @@ test('reg.exe adapter round-trips only its own value in a temporary HKCU subkey'
 }, t => {
   const subkey = `Software\\dsh-win-autostart-test-${process.pid}-${Date.now()}`
   const qualified = `HKCU\\${subkey}`
+  const approvedQualified = `HKCU\\${subkey}\\StartupApproved`
   const regExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe')
   const reg = args => execFileSync(regExe, args, { encoding: 'utf8', windowsHide: true })
   t.after(() => {
@@ -189,6 +232,7 @@ test('reg.exe adapter round-trips only its own value in a temporary HKCU subkey'
   })
 
   reg(['add', qualified, '/v', 'Unrelated', '/t', 'REG_SZ', '/d', 'keep-me', '/f'])
+  reg(['add', approvedQualified, '/v', 'UnrelatedApproved', '/t', 'REG_BINARY', '/d', '01020304', '/f'])
   const registry = createRegistry({ key: subkey })
 
   assert.deepEqual(registry.read(), { exists: false, value: null })
@@ -203,8 +247,18 @@ test('reg.exe adapter round-trips only its own value in a temporary HKCU subkey'
   assert.deepEqual(registry.read(), { exists: false, value: null })
   assert.equal(registry.remove(), false)
 
+  assert.deepEqual(registry.readApproval(), { exists: false, data: null })
+  registry.writeApproval()
+  assert.deepEqual(registry.readApproval(), { exists: true, data: ENABLED_APPROVAL_DATA })
+  reg(['add', approvedQualified, '/v', VALUE_NAME, '/t', 'REG_BINARY', '/d', '0300112233445566778899AA', '/f'])
+  assert.deepEqual(registry.readApproval(), { exists: true, data: '0300112233445566778899AA' })
+  assert.equal(registry.removeApproval(), true)
+  assert.deepEqual(registry.readApproval(), { exists: false, data: null })
+  assert.equal(registry.removeApproval(), false)
+
   const untouched = reg(['query', qualified, '/v', 'Unrelated'])
   assert.match(untouched, /keep-me/)
+  assert.match(reg(['query', approvedQualified, '/v', 'UnrelatedApproved']), /REG_BINARY\s+01020304/i)
   const values = reg(['query', qualified]).split(/\r?\n/).filter(line => /REG_SZ/.test(line))
   assert.equal(values.length, 1)
   assert.doesNotMatch(values[0], new RegExp(VALUE_NAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))

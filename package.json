@@ -1,6 +1,6 @@
 {
   "name": "@fahaoxi/dsh-win-autostart",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "DSH 0.4 plugin: start DeepSeek Harness Desktop automatically when you sign in to Windows.",
   "keywords": [
     "dsh",

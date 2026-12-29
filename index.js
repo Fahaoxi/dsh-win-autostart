@@ -53,8 +53,10 @@ export function apply(ctx, config) {
       const result = reconcileAutostart({ enabled, registry })
       if (result.action === 'added' || result.action === 'updated') {
         ctx.logger.info(`[dsh-win-autostart] Autostart is on. Windows will launch ${result.executable} at sign-in.`)
-      } else if (result.action === 'removed') {
-        ctx.logger.info('[dsh-win-autostart] Autostart is off. The startup entry was removed.')
+      } else if (result.action === 'approved') {
+        ctx.logger.info(`[dsh-win-autostart] Autostart is on. Restored Windows startup approval for ${result.executable}.`)
+      } else if (result.action === 'removed' || result.action === 'cleaned') {
+        ctx.logger.info('[dsh-win-autostart] Autostart is off. The plugin startup entry and approval were removed.')
       } else if (reason === 'startup' && enabled) {
         ctx.logger.info(`[dsh-win-autostart] Autostart is on and already configured for ${result.executable}.`)
       }
